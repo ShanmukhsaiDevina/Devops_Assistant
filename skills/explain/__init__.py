@@ -2,6 +2,10 @@ import os, io, zipfile, json, re, urllib.request, urllib.error
 from urllib.parse import quote
 from opsdroid.skill import Skill
 from opsdroid.matchers import match_regex
+from .ai_helper import AIHelper
+from .detector import detect as _detect, is_generic_title as _is_generic_title, SNIPPET_TAIL_LINES
+
+SNIPPET_TAIL_LINES = 40
 
 def _req(url, token, as_bytes=False):
     headers = {
@@ -46,10 +50,20 @@ def _detect(text: str):
             if "{0}" in advice and captured:
                 advice = advice.format(captured)
             return title, advice
-    return ("Couldn’t auto-detect the exact cause",
+    return ("Couldn't auto-detect the exact cause",
             "Scan the last lines above for the first clear error. Next: enable the LLM summary for a concise explanation.")
 
+def _is_generic_title(title: str) -> bool:
+    # Return True when detection is generic/uncertain
+    # e.g., it contains "couldn't auto-detect the exact cause" OR "couldn't auto-detect"
+    t = (title or "").lower()
+    return "auto-detect" in t and "cause" in t
+
 class ExplainSkill(Skill):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ai = AIHelper()
+
     # Accept:
     #   "explain"
     #   "explain 2"               -> Nth recent failed run (max 10)
@@ -101,10 +115,33 @@ class ExplainSkill(Skill):
             lines = combined.splitlines()
             window = "\n".join(lines[-300:])
             title, advice = _detect(window)
-            snippet = "\n".join(lines[-40:])
+            snippet = "\n".join(lines[-SNIPPET_TAIL_LINES:])
 
-            await message.respond(f"🔎 **Detected:** {title}\n💡 **Likely fix:** {advice}")
-            await message.respond(f"🧾 Context (last lines):\n```{snippet}```")
+            # If detection is confident/specific, use rule-based response
+            if not _is_generic_title(title):
+                await message.respond(f"🔎 **Detected:** {title}\n💡 **Likely fix:** {advice}")
+                await message.respond(f"🧾 Context (last lines):\n```{snippet}```")
+            else:
+                # Generic/uncertain detection - try AI fallback
+                ai = getattr(self, "ai", AIHelper())
+                ai_out = ai.summarize_logs(combined or "")
+                
+                if ai_out.get("ok"):
+                    # AI succeeded - send AI-based message
+                    fixes_text = "\n".join(f"- {f}" for f in ai_out.get('fixes', []) if f.strip())
+                    ai_message = (
+                        f"🤖 **AI Summary** (backend: {ai_out['backend']})\n"
+                        f"**Title:** {ai_out['title']}\n"
+                        f"**Explanation:** {ai_out['explanation']}"
+                    )
+                    if fixes_text:
+                        ai_message += f"\n**Suggested Fixes:**\n{fixes_text}"
+                    await message.respond(ai_message)
+                    await message.respond(f"🧾 Context (last lines):\n```{snippet}```")
+                else:
+                    # AI failed - fall back to rule-based response
+                    await message.respond(f"🔎 **Detected:** {title}\n💡 **Likely fix:** {advice}")
+                    await message.respond(f"🧾 Context (last lines):\n```{snippet}```")
 
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="replace")

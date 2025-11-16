@@ -1,0 +1,103 @@
+# FastAPI service that proxies GitHub Actions and reuses your detector logic.
+
+import os, io, zipfile, json, urllib.request, urllib.error, heapq, ssl, certifi
+from fastapi import FastAPI, HTTPException, Body
+
+from fastapi.middleware.cors import CORSMiddleware
+
+# --- Load detector.py directly by path to avoid executing skills/explain/__init__.py (which imports opsdroid) ---
+import importlib.util
+
+REPO_ROOT = os.path.dirname(os.path.dirname(__file__))              # .../chatops-bot
+DETECTOR_PATH = os.path.join(REPO_ROOT, "skills", "explain", "detector.py")
+
+spec = importlib.util.spec_from_file_location("detector_standalone", DETECTOR_PATH)
+detector = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(detector)
+
+# Access functions/consts via the loaded module (no package __init__ executed)
+detect = detector.detect
+is_generic_title = detector.is_generic_title
+SNIPPET_TAIL_LINES = detector.SNIPPET_TAIL_LINES
+# ---------------------------------------------------------------------------------------------------------------
+
+
+
+def gh_req(url, token, as_bytes=False):
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=60, context=ssl.create_default_context(cafile=certifi.where())) as r:
+        return r.read() if as_bytes else json.loads(r.read().decode("utf-8"))
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[os.getenv("ALLOWED_ORIGIN", "*")],  # dev: allow all
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+TOKEN = os.getenv("GITHUB_TOKEN", "")
+OWNER = os.getenv("GH_OWNER", "")
+REPO  = os.getenv("GH_REPO", "")
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+@app.get("/runs")
+def list_runs(status: str = "failure", per_page: int = 10):
+    if not (TOKEN and OWNER and REPO):
+        raise HTTPException(500, "Missing GITHUB_TOKEN / GH_OWNER / GH_REPO")
+    url = f"https://api.github.com/repos/{OWNER}/{REPO}/actions/runs?status={status}&per_page={per_page}"
+    try:
+        data = gh_req(url, TOKEN)
+        out = []
+        for r in data.get("workflow_runs", []):
+            out.append({
+                "id": r["id"],
+                "name": r.get("name"),
+                "html_url": r.get("html_url"),
+                "status": r.get("status"),
+                "conclusion": r.get("conclusion"),
+                "created_at": r.get("created_at"),
+                "head_branch": r.get("head_branch"),
+            })
+        return out
+    except urllib.error.HTTPError as e:
+        raise HTTPException(e.code, e.read().decode("utf-8", errors="replace"))
+
+@app.get("/runs/{run_id}/logs")
+def run_logs(run_id: int):
+    if not (TOKEN and OWNER and REPO):
+        raise HTTPException(500, "Missing GITHUB_TOKEN / GH_OWNER / GH_REPO")
+    url = f"https://api.github.com/repos/{OWNER}/{REPO}/actions/runs/{run_id}/logs"
+    try:
+        zip_bytes = gh_req(url, TOKEN, as_bytes=True)
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+            largest = heapq.nlargest(3, zf.infolist(), key=lambda i: i.file_size)
+            combined = ""
+            for f in largest:
+                combined += zf.read(f).decode("utf-8", errors="replace") + "\n"
+        lines = combined.splitlines()
+        tail = "\n".join(lines[-300:])
+        snippet = "\n".join(lines[-SNIPPET_TAIL_LINES:])
+        return {"tail": tail, "snippet": snippet, "size": len(combined)}
+    except urllib.error.HTTPError as e:
+        raise HTTPException(e.code, e.read().decode("utf-8", errors="replace"))
+
+@app.post("/explain")
+def explain(payload: dict = Body(...)):
+    raw = payload.get("rawLog", "")
+    if not raw:
+        raise HTTPException(400, "rawLog is required")
+    title, advice = detect(raw)
+    backend = "rule-based" if not is_generic_title(title) else "ai"  # 'ai' placeholder until you wire AIHelper
+    fixes = [advice]
+    return {"title": title, "explanation": advice, "fixes": fixes, "backend": backend}
