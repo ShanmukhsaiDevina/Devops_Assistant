@@ -1,66 +1,58 @@
 name: Demo Failure Scenarios
 
 on:
+  # 👇 This is what makes the "Run workflow" button appear
   workflow_dispatch:
     inputs:
       scenario:
         description: "Pick a failure scenario"
-        type: choice
         required: true
+        type: choice
+        default: missing_dependency
         options:
           - missing_dependency
           - failing_tests
           - lint_error
           - docker_build_error
+
 jobs:
-  demo:
+  demo-failure:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
+      - name: Show selected scenario
+        run: echo "Scenario is ${{ github.event.inputs.scenario }}"
 
-      - name: Show chosen scenario
-        run: echo "Running demo failure scenario: ${{ github.event.inputs.scenario }}"
-
-      # 1) Missing dependency / ModuleNotFoundError
-      - name: Simulate missing dependency
-        if: ${{ github.event.inputs.scenario == 'missing_dependency' }}
+      # 1) Missing dependency – pip install fails
+      - name: Missing dependency
+        if: github.event.inputs.scenario == 'missing_dependency'
         run: |
-          echo "Installing dependencies..."
-          echo "Running Python script that imports a missing package"
-          python - << 'EOF'
-          import non_existent_package_xyz  # This will raise ModuleNotFoundError
+          python -m venv venv
+          . venv/bin/activate
+          pip install totally_fake_package_12345
+
+      # 2) Failing tests – pytest exits with 1
+      - name: Failing tests
+        if: github.event.inputs.scenario == 'failing_tests'
+        run: |
+          echo "def test_fail(): assert 1 == 2" > test_sample.py
+          pytest -q
+
+      # 3) Lint error – flake8 complains
+      - name: Lint error
+        if: github.event.inputs.scenario == 'lint_error'
+        run: |
+          pip install flake8
+          echo "x=1" > bad_style.py
+          flake8 bad_style.py
+
+      # 4) Docker build error – bad Dockerfile
+      - name: Docker build error
+        if: github.event.inputs.scenario == 'docker_build_error'
+        run: |
+          cat << 'EOF' > Dockerfile
+          FROM python:3.11-slim
+          RUN this_command_does_not_exist
           EOF
 
-      # 2) Failing tests / AssertionError
-      - name: Simulate failing tests
-        if: ${{ github.event.inputs.scenario == 'failing_tests' }}
-        run: |
-          echo "Running unit tests..."
-          python - << 'EOF'
-          def add(a, b):
-              return a + b
-
-          # Intentionally wrong expectation
-          result = add(2, 2)
-          assert result == 5, f"Expected 5 but got {result}"
-          EOF
-
-      # 3) Lint error
-      - name: Simulate lint error
-        if: ${{ github.event.inputs.scenario == 'lint_error' }}
-        run: |
-          echo "Running linter (simulated)..."
-          echo "project/app.py:10:1: E302 expected 2 blank lines, found 1"
-          echo "project/app.py:25:5: E225 missing whitespace around operator"
-          exit 1
-
-      # 4) Docker build error
-      - name: Simulate Docker build error
-        if: ${{ github.event.inputs.scenario == 'docker_build_error' }}
-        run: |
-          echo "Building Docker image (simulated)..."
-          echo "Error response from daemon: Dockerfile parse error on line 3:"
-          echo "unknown instruction: RUNN"
-          exit 1
+          docker build -t demo-failure-image .
