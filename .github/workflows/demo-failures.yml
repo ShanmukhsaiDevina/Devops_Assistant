@@ -1,19 +1,17 @@
-name: Demo Failures
+name: Demo Failure Scenarios
 
 on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: "Which failure to simulate?"
-        required: true
-        default: missing_dependency
+        description: "Pick a failure scenario"
         type: choice
+        required: true
         options:
           - missing_dependency
           - failing_tests
           - lint_error
           - docker_build_error
-
 jobs:
   demo:
     runs-on: ubuntu-latest
