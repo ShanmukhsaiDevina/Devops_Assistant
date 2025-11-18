@@ -1,69 +1,78 @@
-name: Demo Failure Workflow
+name: Demo Failure Scenarios
+
 on:
-  workflow_dispatch:    # Allows manual triggering from GitHub UI
-  push:
-    branches:
-      - main            # Optional: run when pushing to main
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Pick a failure scenario"
+        required: true
+        type: choice
+        default: missing_dependency
+        options:
+          - missing_dependency
+          - failing_tests
+          - lint_error
+          - docker_build_error
+          - ai_edge_case        # 👈 NEW — triggers AI-only explanations
 
 jobs:
-  demo-failures:
+  demo-failure:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
+      - name: Show selected scenario
+        run: echo "Scenario is ${{ github.event.inputs.scenario }}"
 
-      #####################################################
-      # 1) PERMISSION ERROR
-      #####################################################
-      - name: Permission Denied Example
+      # =========================================================
+      # 1) Missing dependency – pip install fails
+      # =========================================================
+      - name: Missing dependency
+        if: github.event.inputs.scenario == 'missing_dependency'
         run: |
-          echo "Triggering permission denied..."
-          chmod -x ./non_existent_script.sh || true
-          ./non_existent_script.sh
+          python -m venv venv
+          . venv/bin/activate
+          pip install totally_fake_package_12345
 
-      #####################################################
-      # 2) SYNTAX ERROR (Python)
-      #####################################################
-      - name: Python Syntax Error
+      # =========================================================
+      # 2) Failing tests – pytest exits with 1
+      # =========================================================
+      - name: Failing tests
+        if: github.event.inputs.scenario == 'failing_tests'
         run: |
-          echo "Triggering Python syntax error..."
-          python3 - << 'EOF'
-def bad_function()
-    print("This will fail due to missing colon")
-EOF
+          echo "def test_fail(): assert 1 == 2" > test_sample.py
+          pytest -q
 
-      #####################################################
-      # 3) LINT ERROR (ESLint fake)
-      #####################################################
-      - name: Fake Lint Error Example
+      # =========================================================
+      # 3) Lint error – flake8 complains
+      # =========================================================
+      - name: Lint error
+        if: github.event.inputs.scenario == 'lint_error'
         run: |
-          echo "Triggering lint style error..."
-          echo "var x = 'hello" > bad.js
-          node -e "require('eslint');" 2>/dev/null || echo "ESLint not installed, still failing intentionally"
-          exit 1
+          pip install flake8
+          echo "x=1" > bad_style.py
+          flake8 bad_style.py
 
-      #####################################################
-      # 4) DOCKER BUILD ERROR
-      #####################################################
-      - name: Docker Build Error
+      # =========================================================
+      # 4) Docker build error – bad Dockerfile
+      # =========================================================
+      - name: Docker build error
+        if: github.event.inputs.scenario == 'docker_build_error'
         run: |
-          echo "Triggering Docker error..."
           cat << 'EOF' > Dockerfile
-FROM unknown_base_image_123
-RUN echo "This will fail because the base image doesn't exist"
-EOF
-          docker build . || exit 1
+          FROM python:3.11-slim
+          RUN this_command_does_not_exist
+          EOF
 
-      #####################################################
-      # 5) AI-ONLY FAILURE (GUARANTEED)
-      # This error is intentionally weird, unrealistic,
-      # and not covered in ANY rule-based detection.
-      #####################################################
-      - name: AI Enhanced Failure Trigger
+          docker build -t demo-failure-image .
+
+      # =========================================================
+      # 5) AI Edge Case — produces a strange/unclassified failure
+      # Forces ChatOps Bot to use AI explanation instead of rule-based
+      # =========================================================
+      - name: AI Edge Case Failure
+        if: github.event.inputs.scenario == 'ai_edge_case'
         run: |
-          echo "Triggering AI-only explanation failure..."
-          python3 - << 'EOF'
-print("🌀 Initiating Quantum Flux Compression …")
-raise RuntimeError("❗ANOMALY: Flux Capacitor failed integrity check at temporal offset 4.88ms")
-EOF
+          echo "Simulating non-standard AI-only failure..."
+          echo "Error: Unexpected quantum flux interference in module hyperdriver" >&2
+          echo "Stacktrace: hyperspace/core.go:128 → cosmos/bridge.rs:55 → ai/entropy.c:999" >&2
+          exit 42
