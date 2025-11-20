@@ -1,0 +1,175 @@
+import type { GitHubRun, LogData, ExplanationResult, AppSettings } from './types'
+import { MOCK_RUNS, MOCK_LOGS } from './mock-data'
+import { explainLog } from './log-analyzer'
+
+function getSettings(): AppSettings {
+  const stored = localStorage.getItem('chatops-settings')
+  if (stored) {
+    try {
+      return JSON.parse(stored)
+    } catch {
+      return {
+        owner: '',
+        repo: '',
+        useMockData: true
+      }
+    }
+  }
+  return {
+    owner: '',
+    repo: '',
+    useMockData: true
+  }
+}
+
+export function shouldUseMockData(): boolean {
+  const settings = getSettings()
+  return settings.useMockData === true || !settings.apiBaseUrl || settings.apiBaseUrl.trim() === ''
+}
+
+export async function fetchRuns(status: string = 'failure', perPage: number = 10): Promise<GitHubRun[]> {
+  if (shouldUseMockData()) {
+    await new Promise(resolve => setTimeout(resolve, 800))
+    return MOCK_RUNS.slice(0, perPage)
+  }
+
+  const settings = getSettings()
+  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
+    ? settings.apiBaseUrl!.slice(0, -1) 
+    : settings.apiBaseUrl!
+  
+  try {
+    const response = await fetch(`${apiUrl}/runs?status=${status}&per_page=${perPage}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`)
+    }
+
+    const runs = await response.json()
+    
+    if (Array.isArray(runs)) {
+      return runs.map((run: any) => ({
+        id: run.id,
+        name: run.name,
+        html_url: run.html_url,
+        status: run.status,
+        conclusion: run.conclusion,
+        created_at: run.created_at,
+        updated_at: run.updated_at || run.created_at,
+        run_number: run.run_number || run.id,
+        head_branch: run.head_branch
+      }))
+    }
+    
+    return []
+  } catch (error) {
+    console.error('Failed to fetch runs from FastAPI:', error)
+    throw error
+  }
+}
+
+export async function fetchRunLogs(runId: number): Promise<LogData> {
+  if (shouldUseMockData()) {
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    const mockLog = MOCK_LOGS[runId]
+    if (mockLog) {
+      return mockLog
+    }
+    return {
+      tail: `2024-01-15T10:00:00.000Z Sample log data for run ${runId}\n2024-01-15T10:00:01.000Z Error: Process completed with exit code 1.`,
+      fullSizeBytes: 2048,
+      runId
+    }
+  }
+
+  const settings = getSettings()
+  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
+    ? settings.apiBaseUrl!.slice(0, -1) 
+    : settings.apiBaseUrl!
+  
+  try {
+    const response = await fetch(`${apiUrl}/runs/${runId}/logs`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`)
+    }
+
+    const data = await response.json()
+    
+    return {
+      tail: data.tail || data.log_content || '',
+      fullSizeBytes: data.full_size_bytes || data.fullSizeBytes || 0,
+      runId
+    }
+  } catch (error) {
+    console.error('Failed to fetch logs from FastAPI:', error)
+    throw error
+  }
+}
+
+export async function explainRunLog(logContent: string, runId?: number): Promise<ExplanationResult> {
+  if (shouldUseMockData()) {
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return explainLog(logContent)
+  }
+
+  const settings = getSettings()
+  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
+    ? settings.apiBaseUrl!.slice(0, -1) 
+    : settings.apiBaseUrl!
+  
+  try {
+    let rawLog = logContent
+
+    if (runId !== undefined) {
+      const logsResponse = await fetch(`${apiUrl}/runs/${runId}/logs`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (!logsResponse.ok) {
+        throw new Error(`Failed to fetch logs: ${logsResponse.status}`)
+      }
+
+      const logsData = await logsResponse.json()
+      rawLog = logsData.tail || logsData.snippet || logContent
+    }
+
+    const response = await fetch(`${apiUrl}/explain`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ rawLog })
+    })
+
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`)
+    }
+
+    const data = await response.json()
+    
+    return {
+      title: data.title || 'Analysis Result',
+      explanation: data.explanation || data.analysis || '',
+      fixes: data.fixes || data.suggestions || [],
+      backend: data.backend || 'ai-powered',
+      pattern: data.pattern
+    }
+  } catch (error) {
+    console.error('Failed to get explanation from API:', error)
+    throw error
+  }
+}
