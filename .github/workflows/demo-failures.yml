@@ -1,5 +1,7 @@
 name: Demo Failure Scenarios
 
+run-name: "Demo Failure: ${{ github.event.inputs.scenario }}"
+
 on:
   workflow_dispatch:
     inputs:
