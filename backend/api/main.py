@@ -101,3 +101,35 @@ def explain(payload: dict = Body(...)):
     backend = "rule-based" if not is_generic_title(title) else "ai"  # 'ai' placeholder until you wire AIHelper
     fixes = [advice]
     return {"title": title, "explanation": advice, "fixes": fixes, "backend": backend}
+
+@app.get("/runs/{run_id}/analysis")
+def analyze_run(run_id: int):
+    """Fetch logs for a given run and return an explanation payload.
+
+    This wraps the existing detector logic so the frontend can call
+    `/runs/{id}/analysis` directly without having to send raw logs.
+    """
+    # Reuse the existing /runs/{run_id}/logs functionality to get a tail/snippet
+    logs = run_logs(run_id)  # may raise HTTPException if env/permissions are wrong
+
+    # Prefer the shorter snippet if available, otherwise fall back to full tail
+    raw = logs.get("snippet") or logs.get("tail", "")
+    if not raw:
+        raise HTTPException(500, "No log content available for this run")
+
+    title, advice = detect(raw)
+    backend = "rule-based" if not is_generic_title(title) else "ai"  # 'ai' placeholder
+    fixes = [advice]
+
+    return {
+        "title": title,
+        "explanation": advice,
+        "fixes": fixes,
+        "backend": backend,
+    }
+
+
+@app.get("/runs/{run_id}/explain")
+def explain_run(run_id: int):
+    """Alias endpoint so `/runs/{id}/explain` behaves the same as `/runs/{id}/analysis`."""
+    return analyze_run(run_id)
