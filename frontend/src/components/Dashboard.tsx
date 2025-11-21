@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, forwardRef, useImperativeHandle, useRef } from 'react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,12 +10,36 @@ import type { GitHubRun, ExplanationResult } from '@/lib/types'
 import { toast } from 'sonner'
 import { ArrowRight, Terminal } from '@phosphor-icons/react'
 
-export function Dashboard() {
+interface DashboardProps {
+  initialExplanation?: ExplanationResult | null
+  processingRunId?: number | null
+}
+
+export interface DashboardRef {
+  focusRunInput: () => void
+}
+
+export const Dashboard = forwardRef<DashboardRef, DashboardProps>(({ initialExplanation, processingRunId: externalProcessingRunId }, ref) => {
   const [runs, setRuns] = useState<GitHubRun[]>([])
   const [loading, setLoading] = useState(true)
   const [runIdInput, setRunIdInput] = useState('')
-  const [processingRunId, setProcessingRunId] = useState<number | null>(null)
-  const [latestExplanation, setLatestExplanation] = useState<ExplanationResult | null>(null)
+  const [internalProcessingRunId, setInternalProcessingRunId] = useState<number | null>(null)
+  const [latestExplanation, setLatestExplanation] = useState<ExplanationResult | null>(initialExplanation || null)
+  const runInputRef = useRef<HTMLInputElement>(null)
+
+  const processingRunId = externalProcessingRunId || internalProcessingRunId
+
+  useImperativeHandle(ref, () => ({
+    focusRunInput: () => {
+      runInputRef.current?.focus()
+    }
+  }))
+
+  useEffect(() => {
+    if (initialExplanation) {
+      setLatestExplanation(initialExplanation)
+    }
+  }, [initialExplanation])
 
   useEffect(() => {
     loadRuns()
@@ -35,17 +59,21 @@ export function Dashboard() {
   }
 
   const handleExplain = async (runId: number) => {
-    setProcessingRunId(runId)
+    setInternalProcessingRunId(runId)
     try {
+      const run = runs.find(r => r.id === runId)
       const logData = await fetchRunLogs(runId)
       const explanation = await explainRunLog(logData.tail)
-      setLatestExplanation(explanation)
+      setLatestExplanation({
+        ...explanation,
+        run: run
+      })
       toast.success('Analysis complete!')
     } catch (error) {
       toast.error('Failed to analyze run')
       console.error(error)
     } finally {
-      setProcessingRunId(null)
+      setInternalProcessingRunId(null)
     }
   }
 
@@ -78,8 +106,8 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <Card className="md:col-span-2">
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Terminal size={24} />
@@ -100,21 +128,21 @@ export function Dashboard() {
                 <p className="text-sm mt-2">Your builds are healthy! 🎉</p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {runs.map((run) => (
                   <div
                     key={run.id}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border bg-card hover:bg-accent/5 transition-colors"
+                    className="flex items-center justify-between p-3 rounded-lg border border-border bg-card hover:bg-accent/10 transition-all"
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <p className="font-medium text-sm truncate">{run.name}</p>
+                        <p className="font-semibold text-sm truncate">{run.name}</p>
                         <StatusBadge status="failure" />
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span>#{run.run_number}</span>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground/80">
+                        <span className="font-medium">#{run.run_number}</span>
                         <span>•</span>
-                        <span>{run.head_branch}</span>
+                        <span className="font-mono">{run.head_branch}</span>
                         <span>•</span>
                         <span>{formatDate(run.created_at)}</span>
                       </div>
@@ -140,8 +168,12 @@ export function Dashboard() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div>
-              <label className="text-sm font-medium mb-2 block">Run ID</label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-sm font-medium">Run ID</label>
+                <span className="text-xs text-muted-foreground">Press <kbd className="px-1.5 py-0.5 rounded bg-muted font-mono">/</kbd> to focus</span>
+              </div>
               <Input
+                ref={runInputRef}
                 type="number"
                 placeholder="e.g., 7891234567"
                 value={runIdInput}
@@ -165,12 +197,23 @@ export function Dashboard() {
         </Card>
       </div>
 
-      {latestExplanation && (
-        <div>
-          <h2 className="text-xl font-semibold mb-4">Latest Analysis</h2>
+      <div>
+        <h2 className="text-xl font-semibold mb-4">Latest Analysis</h2>
+        {latestExplanation ? (
           <ExplanationCard result={latestExplanation} />
-        </div>
-      )}
+        ) : (
+          <Card className="border-dashed">
+            <CardContent className="py-12 text-center text-muted-foreground">
+              <p className="text-lg font-medium mb-2">No analysis yet</p>
+              <p className="text-sm">Pick a failed run and click Explain to see details here.</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
     </div>
   )
-}
+})
+
+Dashboard.displayName = 'Dashboard'
+
+export default Dashboard

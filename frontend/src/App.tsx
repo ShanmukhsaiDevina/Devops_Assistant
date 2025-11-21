@@ -1,13 +1,18 @@
-import { useState } from 'react'
-import { Dashboard } from './components/Dashboard'
+import { useState, useRef } from 'react'
+import { Dashboard, type DashboardRef } from './components/Dashboard'
 import { RunsList } from './components/RunsList'
 import { RunDetail } from './components/RunDetail'
 import { CompareRuns } from './components/CompareRuns'
 import { Settings } from './components/Settings'
 import { Button } from './components/ui/button'
 import { Toaster } from './components/ui/sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip'
 import type { GitHubRun } from './lib/types'
 import { ChartBar, ListBullets, Gear, Terminal } from '@phosphor-icons/react'
+import { fetchRunLogs, explainRunLog } from './lib/api'
+import type { ExplanationResult } from './lib/types'
+import { toast } from 'sonner'
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 
 type View = 'dashboard' | 'runs' | 'settings'
 
@@ -15,6 +20,23 @@ function App() {
   const [currentView, setCurrentView] = useState<View>('dashboard')
   const [selectedRun, setSelectedRun] = useState<GitHubRun | null>(null)
   const [compareRuns, setCompareRuns] = useState<{ runA: GitHubRun; runB: GitHubRun } | null>(null)
+  const [latestExplanation, setLatestExplanation] = useState<ExplanationResult | null>(null)
+  const [processingRunId, setProcessingRunId] = useState<number | null>(null)
+  const dashboardRef = useRef<DashboardRef>(null)
+
+  useKeyboardShortcuts({
+    onDashboard: () => setCurrentView('dashboard'),
+    onRuns: () => setCurrentView('runs'),
+    onSettings: () => setCurrentView('settings'),
+    onFocusRunInput: () => {
+      if (currentView !== 'dashboard') {
+        setCurrentView('dashboard')
+      }
+      setTimeout(() => {
+        dashboardRef.current?.focusRunInput()
+      }, 100)
+    }
+  })
 
   const handleSelectRun = (run: GitHubRun) => {
     setSelectedRun(run)
@@ -30,6 +52,25 @@ function App() {
 
   const handleCloseCompare = () => {
     setCompareRuns(null)
+  }
+
+  const handleExplain = async (run: GitHubRun) => {
+    setProcessingRunId(run.id)
+    setCurrentView('dashboard')
+    try {
+      const logData = await fetchRunLogs(run.id)
+      const explanation = await explainRunLog(logData.tail)
+      setLatestExplanation({
+        ...explanation,
+        run: run
+      })
+      toast.success('Analysis complete!')
+    } catch (error) {
+      toast.error('Failed to analyze run')
+      console.error(error)
+    } finally {
+      setProcessingRunId(null)
+    }
   }
 
   return (
@@ -48,45 +89,78 @@ function App() {
             </div>
 
             <nav className="flex items-center gap-2">
-              <Button
-                variant={currentView === 'dashboard' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setCurrentView('dashboard')}
-              >
-                <ChartBar size={18} />
-                <span className="ml-2 hidden sm:inline">Dashboard</span>
-              </Button>
-              <Button
-                variant={currentView === 'runs' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setCurrentView('runs')}
-              >
-                <ListBullets size={18} />
-                <span className="ml-2 hidden sm:inline">Runs</span>
-              </Button>
-              <Button
-                variant={currentView === 'settings' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setCurrentView('settings')}
-              >
-                <Gear size={18} />
-                <span className="ml-2 hidden sm:inline">Settings</span>
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={currentView === 'dashboard' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setCurrentView('dashboard')}
+                  >
+                    <ChartBar size={18} />
+                    <span className="ml-2 hidden sm:inline">Dashboard</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  <p>Dashboard <span className="text-muted-foreground text-xs ml-2">g d</span></p>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={currentView === 'runs' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setCurrentView('runs')}
+                  >
+                    <ListBullets size={18} />
+                    <span className="ml-2 hidden sm:inline">Runs</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  <p>Runs <span className="text-muted-foreground text-xs ml-2">g r</span></p>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={currentView === 'settings' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => setCurrentView('settings')}
+                  >
+                    <Gear size={18} />
+                    <span className="ml-2 hidden sm:inline">Settings</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  <p>Settings <span className="text-muted-foreground text-xs ml-2">g s</span></p>
+                </TooltipContent>
+              </Tooltip>
             </nav>
           </div>
         </div>
       </header>
 
       <main className="container mx-auto px-4 py-8">
-        {currentView === 'dashboard' && <Dashboard />}
-        {currentView === 'runs' && <RunsList onSelectRun={handleSelectRun} onCompare={handleCompare} />}
+        {currentView === 'dashboard' && (
+          <Dashboard 
+            ref={dashboardRef}
+            initialExplanation={latestExplanation}
+            processingRunId={processingRunId}
+          />
+        )}
+        {currentView === 'runs' && (
+          <RunsList 
+            onSelectRun={handleSelectRun} 
+            onCompare={handleCompare}
+            onExplain={handleExplain}
+          />
+        )}
         {currentView === 'settings' && <Settings />}
       </main>
 
       {selectedRun && <RunDetail run={selectedRun} onClose={handleCloseDetail} />}
       {compareRuns && <CompareRuns runA={compareRuns.runA} runB={compareRuns.runB} onClose={handleCloseCompare} />}
 
-      <Toaster position="top-right" />
+      <Toaster position="bottom-right" />
     </div>
   )
 }

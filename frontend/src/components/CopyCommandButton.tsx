@@ -25,3 +25,5 @@ export function CopyCommandButton({ command }: CopyCommandButtonProps) {
     </Button>
   )
 }
+
+export default CopyCommandButton

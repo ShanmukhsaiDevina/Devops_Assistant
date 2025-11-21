@@ -287,3 +287,5 @@ export function CompareRuns({ runA, runB, onClose }: CompareRunsProps) {
     </div>
   )
 }
+
+export default CompareRuns

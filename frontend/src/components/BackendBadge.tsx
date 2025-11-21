@@ -25,7 +25,8 @@ export function BackendBadge({ backend, className }: BackendBadgeProps) {
     }
   }
 
-  const { icon: Icon, label, className: badgeClassName } = config[backend]
+  const backendConfig = config[backend] || config['ai-powered']
+  const { icon: Icon, label, className: badgeClassName } = backendConfig
 
   return (
     <Badge className={`flex items-center gap-1 ${badgeClassName} ${className || ''}`}>
@@ -34,3 +35,5 @@ export function BackendBadge({ backend, className }: BackendBadgeProps) {
     </Badge>
   )
 }
+
+export default BackendBadge

@@ -70,3 +70,5 @@ export function CodeBlock({ content, maxHeight = '400px', showLineNumbers = fals
     </div>
   )
 }
+
+export default CodeBlock

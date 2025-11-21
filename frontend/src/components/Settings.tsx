@@ -5,16 +5,16 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import type { AppSettings } from '@/lib/types'
+import { API_BASE_URL } from '@/lib/api'
 import { toast } from 'sonner'
-import { FloppyDisk, CheckCircle, XCircle } from '@phosphor-icons/react'
+import { FloppyDisk, CheckCircle, XCircle, CircleNotch } from '@phosphor-icons/react'
 
 export function Settings() {
   const [settings, setSettings] = useState<AppSettings>({
     owner: '',
     repo: '',
     githubToken: '',
-    useMockData: true,
-    apiBaseUrl: ''
+    useMockData: true
   })
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
@@ -37,21 +37,10 @@ export function Settings() {
   }
 
   const handleTest = async () => {
-    if (!settings.apiBaseUrl) {
-      toast.error('Please enter an API Base URL first')
-      return
-    }
-
-    localStorage.setItem('chatops-settings', JSON.stringify(settings))
-    
     setTesting(true)
     setTestResult(null)
     try {
-      const apiUrl = settings.apiBaseUrl.endsWith('/') 
-        ? settings.apiBaseUrl.slice(0, -1) 
-        : settings.apiBaseUrl
-      
-      const response = await fetch(`${apiUrl}/health`, {
+      const response = await fetch(`${API_BASE_URL}/health`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json'
@@ -69,20 +58,21 @@ export function Settings() {
           success: true,
           message: 'Connected successfully to API'
         })
-        toast.success('Connected successfully to API')
+        toast.success('Test passed')
       } else {
         setTestResult({
           success: false,
           message: 'API returned unexpected response'
         })
-        toast.error('Unable to reach FastAPI backend')
+        toast.error('Test failed: Unexpected response')
       }
     } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error'
       setTestResult({
         success: false,
-        message: `Unable to reach FastAPI backend: ${error instanceof Error ? error.message : 'Unknown error'}`
+        message: `Unable to reach backend: ${errorMsg}`
       })
-      toast.error('Unable to reach FastAPI backend')
+      toast.error(`Test failed: ${errorMsg}`)
     } finally {
       setTesting(false)
     }
@@ -100,7 +90,7 @@ export function Settings() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-3xl font-bold mb-2">Settings</h1>
-        <p className="text-muted-foreground">Configure API connection and app preferences</p>
+        <p className="text-muted-foreground">Configure data source and GitHub repository information</p>
       </div>
 
       <Card>
@@ -115,7 +105,7 @@ export function Settings() {
             <div className="space-y-0.5">
               <Label htmlFor="mock-mode">Use Mock Data</Label>
               <p className="text-xs text-muted-foreground">
-                Enable to use sample data without API calls
+                When ON: uses sample CI failure data (frontend only, no backend calls). When OFF: uses the backend API to fetch runs and logs from GitHub.
               </p>
             </div>
             <Switch
@@ -124,40 +114,66 @@ export function Settings() {
               onCheckedChange={(checked) => handleFieldChange('useMockData', checked)}
             />
           </div>
-
-          <div className="p-3 bg-muted/50 border border-border rounded-lg">
-            <p className="text-xs text-foreground/80">
-              When mock data is disabled, the app will fetch runs and logs from the API Base URL below.
-            </p>
-          </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>API Configuration</CardTitle>
+          <CardTitle>GitHub Configuration</CardTitle>
           <CardDescription>
-            Configure the backend API connection
+            Configure your repository and personal access token for backend API access
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="owner">Repository Owner</Label>
+              <Input
+                id="owner"
+                placeholder="e.g., octocat"
+                value={settings.owner}
+                onChange={(e) => handleFieldChange('owner', e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">GitHub username or organization name</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="repo">Repository Name</Label>
+              <Input
+                id="repo"
+                placeholder="e.g., hello-world"
+                value={settings.repo}
+                onChange={(e) => handleFieldChange('repo', e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">The name of your repository</p>
+            </div>
+          </div>
+
           <div className="space-y-2">
-            <Label htmlFor="api-base-url">API Base URL</Label>
+            <Label htmlFor="token">GitHub Personal Access Token</Label>
             <Input
-              id="api-base-url"
-              placeholder="e.g., http://127.0.0.1:8000"
-              value={settings.apiBaseUrl || ''}
-              onChange={(e) => handleFieldChange('apiBaseUrl', e.target.value)}
+              id="token"
+              type="password"
+              placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+              value={settings.githubToken || ''}
+              onChange={(e) => handleFieldChange('githubToken', e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              The base URL of the backend API for this app.
+              Requires <code className="text-xs bg-muted px-1 py-0.5 rounded">repo</code> or <code className="text-xs bg-muted px-1 py-0.5 rounded">actions:read</code> permissions.{' '}
+              <a 
+                href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                How to create a PAT
+              </a>
             </p>
-            <div className="p-3 bg-muted/50 border border-border rounded-lg">
-              <p className="text-xs text-foreground/80">
-                <strong>Note:</strong> For local testing, use <code className="bg-background px-1.5 py-0.5 rounded">http://127.0.0.1:8000</code>. 
-                For deployed version, use your Render URL.
-              </p>
-            </div>
+          </div>
+
+          <div className="p-3 bg-muted/50 border border-border rounded-lg">
+            <p className="text-xs text-foreground/80">
+              These GitHub settings are stored so the backend can call the GitHub API on your behalf. The frontend never talks to GitHub directly.
+            </p>
           </div>
 
           {testResult && (
@@ -182,8 +198,9 @@ export function Settings() {
               <FloppyDisk size={16} />
               <span className="ml-2">Save Settings</span>
             </Button>
-            <Button variant="outline" onClick={handleTest} disabled={testing || !settings.apiBaseUrl}>
-              {testing ? 'Testing...' : 'Test Connection'}
+            <Button variant="outline" onClick={handleTest} disabled={testing}>
+              {testing && <CircleNotch size={16} className="animate-spin" />}
+              <span className={testing ? 'ml-2' : ''}>{testing ? 'Testing...' : 'Test Connection'}</span>
             </Button>
           </div>
         </CardContent>
@@ -191,50 +208,20 @@ export function Settings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>GitHub Configuration (Optional)</CardTitle>
+          <CardTitle>Backend Connection</CardTitle>
           <CardDescription>
-            These fields are for reference only and not used by the app
+            Backend API endpoint configuration
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="owner">Repository Owner</Label>
-              <Input
-                id="owner"
-                placeholder="e.g., octocat"
-                value={settings.owner}
-                onChange={(e) => handleFieldChange('owner', e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">GitHub username or organization</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="repo">Repository Name</Label>
-              <Input
-                id="repo"
-                placeholder="e.g., hello-world"
-                value={settings.repo}
-                onChange={(e) => handleFieldChange('repo', e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">Repository name</p>
-            </div>
-          </div>
-
           <div className="space-y-2">
-            <Label htmlFor="token">GitHub Personal Access Token</Label>
-            <Input
-              id="token"
-              type="password"
-              placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-              value={settings.githubToken || ''}
-              onChange={(e) => handleFieldChange('githubToken', e.target.value)}
-            />
+            <Label>Backend URL</Label>
             <div className="p-3 bg-muted/50 border border-border rounded-lg">
-              <p className="text-xs text-foreground/80">
-                <strong>Note:</strong> These GitHub fields are stored for reference but not used by the application.
-                The backend API handles all GitHub authentication.
-              </p>
+              <code className="text-sm font-mono">{API_BASE_URL}</code>
             </div>
+            <p className="text-xs text-muted-foreground">
+              The backend URL is typically set by deployment (Render/Vercel). GitHub credentials are configured in the section above.
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -245,27 +232,27 @@ export function Settings() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div>
-            <h4 className="font-semibold mb-1">1. Choose Data Source</h4>
+            <h4 className="font-semibold mb-1">1. Data Source</h4>
             <p className="text-muted-foreground">
-              Enable "Use Mock Data" to work with sample data, or disable it to connect to a live API
+              Turn on Use Mock Data for demo mode, or turn it off to use your real GitHub data via the backend API.
             </p>
           </div>
           <div>
-            <h4 className="font-semibold mb-1">2. Configure API URL</h4>
+            <h4 className="font-semibold mb-1">2. GitHub Configuration</h4>
             <p className="text-muted-foreground">
-              Enter the base URL of your backend API (e.g., http://127.0.0.1:8000)
+              Enter your Repository Owner, Repository Name, and a GitHub Personal Access Token with repo or actions:read permissions.
             </p>
           </div>
           <div>
-            <h4 className="font-semibold mb-1">3. Test Connection</h4>
+            <h4 className="font-semibold mb-1">3. Backend Connection</h4>
             <p className="text-muted-foreground">
-              Click "Test Connection" to verify the API is reachable
+              Verify the backend URL is correctly configured and test the connection to ensure the API can reach GitHub.
             </p>
           </div>
           <div>
-            <h4 className="font-semibold mb-1">4. Save Settings</h4>
+            <h4 className="font-semibold mb-1">4. Dashboard</h4>
             <p className="text-muted-foreground">
-              Click "Save Settings" to persist your configuration
+              Go back to the Dashboard to see your latest failing runs and get AI-powered explanations.
             </p>
           </div>
         </CardContent>
@@ -273,3 +260,5 @@ export function Settings() {
     </div>
   )
 }
+
+export default Settings

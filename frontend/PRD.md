@@ -20,11 +20,11 @@ A DevOps ChatOps assistant that analyzes failing GitHub Actions runs and provide
 - **Success criteria**: Table shows run ID, name, status, timestamp, and links to GitHub; loads within 2s with skeleton states
 
 ### Log Analysis & Explanation
-- **Functionality**: Fetch run logs, extract tail, analyze with rules + AI, show fixes with copy commands
-- **Purpose**: Transform cryptic CI logs into actionable debugging steps with one-click command copying
-- **Trigger**: Click "Explain" on a failed run or upload custom logs
-- **Progression**: Select run → Fetch logs → Extract last 300 lines → Analyze patterns → Show title/explanation/fixes with backend badge and confidence indicator → Copy individual commands
-- **Success criteria**: Detects common patterns (Python errors, npm failures, permission issues); AI fallback for complex cases; displays bulleted fixes with copy buttons for executable commands; shows confidence badge for generic AI detections
+- **Functionality**: Fetch run logs, extract tail, analyze with rules + AI, show fixes with copy commands, display comprehensive run metadata
+- **Purpose**: Transform cryptic CI logs into actionable debugging steps with one-click command copying and clear context about what was analyzed
+- **Trigger**: Click "Explain" on a failed run from Dashboard or Runs page, or upload custom logs
+- **Progression**: Select run → Fetch logs → Extract last 300 lines → Analyze patterns → Show run metadata header (run #, workflow, branch, GitHub link) → Display title → Show backend badge (rule-based/AI) + confidence badge (Low/Medium/High) + detected pattern → Present explanation → List numbered suggested fixes with copy buttons → Allow direct navigation to GitHub
+- **Success criteria**: Detects common patterns (Python errors, npm failures, permission issues); AI fallback for complex cases; displays numbered checklist of fixes with copy buttons for executable commands; shows confidence badge for AI detections; clear run context header with GitHub link; pattern detection visible for rule-based analysis; empty state when no analysis exists yet
 
 ### Manual Log Upload
 - **Functionality**: Upload GitHub Actions logs.zip file for offline analysis
@@ -41,18 +41,25 @@ A DevOps ChatOps assistant that analyzes failing GitHub Actions runs and provide
 - **Success criteria**: Scroll synchronization works smoothly; diff highlights additions/removals; both runs can be analyzed independently; GitHub links accessible
 
 ### Advanced Run Filtering
-- **Functionality**: Filter runs by workflow, branch, time range with debounced search
-- **Purpose**: Quickly find specific runs in large lists
-- **Trigger**: Interact with filter controls on Runs page
-- **Progression**: Select workflow → Select branch → Choose time range (24h/7d/All) → Type search query → See filtered results update in real-time
-- **Success criteria**: All filters combine with AND logic; search debounces at 250ms; dropdowns populate from visible runs; clear indication when no results match filters
+- **Functionality**: Filter runs by workflow, branch, time range with debounced search; clickable run rows; dedicated Explain buttons
+- **Purpose**: Quickly find specific runs in large lists and initiate analysis directly from the list view
+- **Trigger**: Interact with filter controls on Runs page; click any run row or Explain button
+- **Progression**: Select workflow → Select branch → Choose time range (24h/7d/All) → Type search query → See filtered results update in real-time → Click run row to navigate to Dashboard with analysis OR click Explain button to analyze and auto-navigate
+- **Success criteria**: All filters combine with AND logic; search debounces at 250ms; dropdowns populate from visible runs; clear indication when no results match filters; run rows fully clickable; hover states show elevation and shadow; Explain button prominent on each row; empty state with link to GitHub Actions when no failures found
 
 ### Settings & Configuration
-- **Functionality**: Configure API base URL and toggle between mock/live data modes
-- **Purpose**: Switch between demo mode and live API backend
-- **Trigger**: Navigate to settings page
-- **Progression**: Open settings → Toggle mock data mode → Enter API base URL → Test connection → Save to localStorage → Apply to all API calls
-- **Success criteria**: Settings persist across sessions; test button validates API health endpoint; clear indication that GitHub fields are optional/informational
+- **Functionality**: Toggle between mock/live data modes, configure GitHub credentials with helper text, test backend connection with visual feedback
+- **Purpose**: Switch between demo mode and live API backend; provide clear guidance for setup
+- **Trigger**: Navigate to settings page via navigation button or keyboard shortcut (g s)
+- **Progression**: Open settings → Toggle mock data mode → Enter GitHub owner/repo/token with inline helper text → Click "How to create a PAT" link for guidance → Test backend connection (button disabled during test, shows spinner + "Testing..." label) → Receive toast notification (success/failure) → Save to localStorage → Apply to all API calls
+- **Success criteria**: Settings persist across sessions; test button validates API health endpoint at hardcoded backend URL; helper text explains each field; PAT documentation link opens in new tab; button disabled during test; toast notifications confirm save/test results; clear indication that GitHub fields are for backend use only; Quick Setup Guide matches section order (1. Data Source, 2. GitHub Configuration, 3. Backend Connection, 4. Dashboard)
+
+### Keyboard Shortcuts
+- **Functionality**: Global keyboard shortcuts for fast navigation and actions without breaking when user is typing in inputs
+- **Purpose**: Speed up workflow for power users navigating between pages and triggering actions
+- **Trigger**: Keypress on keyboard (works from any page)
+- **Progression**: Press g then d → Navigate to Dashboard | Press g then r → Navigate to Runs | Press g then s → Navigate to Settings | Press / → Focus Run ID input on Dashboard (auto-switches to Dashboard if on another page)
+- **Success criteria**: Shortcuts ignored when typing in inputs/textareas; two-key sequences timeout after 1s; no console errors when Dashboard unmounted; tooltips show shortcuts on nav buttons; `/` shortcut hint visible on Run ID input; works in both mock and live modes
 
 ### Mock Data Mode
 - **Functionality**: Fully functional UI without backend/API connection
@@ -64,20 +71,22 @@ A DevOps ChatOps assistant that analyzes failing GitHub Actions runs and provide
 ### Live API Mode
 - **Functionality**: Fetch real data from backend API
 - **Purpose**: Connect to actual GitHub Actions workflow run data
-- **Trigger**: `useMockData === false` AND `apiBaseUrl` is non-empty
-- **Progression**: Load app → Fetch runs from `${apiBaseUrl}/runs` → Fetch logs from `${apiBaseUrl}/runs/${runId}/logs` → POST to `${apiBaseUrl}/explain` → Display real results
-- **Success criteria**: API calls work correctly; no fallback to mock data on errors; clear error messages when API fails
+- **Trigger**: `useMockData === false`
+- **Progression**: Load app → Fetch runs from `https://chats-bot-api.onrender.com/runs` → Fetch logs from backend → POST to backend explain endpoint → Display real results
+- **Success criteria**: API calls work correctly; no fallback to mock data on errors; clear error messages when API fails; backend URL is hardcoded and not user-configurable
 
 ## Edge Case Handling
-- **Empty States** - Show helpful "No failures found" message with illustration when repo is healthy
-- **Invalid API Configuration** - Clear error message when API calls fail; prompt to check settings
+- **Empty States** - Show helpful "No failures found" message with illustration when repo is healthy; "No analysis yet" card with call-to-action when Latest Analysis section is empty
+- **Invalid API Configuration** - Clear error message when API calls fail; prompt to check settings and backend status
 - **Network Failures** - Show error toast with retry option; no automatic fallback to mock data
 - **Huge Logs** - Truncate to last 300 lines with file size indicator; download full logs option
-- **No Pattern Match** - Graceful fallback to AI stub with generic but helpful suggestions; show "Low Confidence" badge
+- **No Pattern Match** - Graceful fallback to AI stub with generic but helpful suggestions; show "Low/Medium/High Confidence" badge based on detection quality
 - **Invalid Zip Files** - Clear error message when uploaded file is not a .zip or fails to parse
 - **Multi-Select Limit** - Prevent selecting more than 2 runs for comparison with toast message
-- **Empty Filter Results** - Show "No runs found - try adjusting filters" when all runs filtered out
+- **Empty Filter Results** - Show "No runs found - try adjusting filters" when all runs filtered out; link to "Open GitHub Actions" when no failures in time range
 - **API Errors** - Display clear error messages; no silent fallback to mock data
+- **Backend Cold Start** - Show loading states for slow initial requests (Render free tier can take 30-60s on cold start)
+- **Settings Validation** - Toast notifications for all settings actions (saved successfully, test passed, test failed with reason)
 
 ## Design Direction
 The design should feel professional, technical, and trustworthy - like a tool built by senior DevOps engineers for developers. Interface should be information-dense but scannable, with monospace fonts for logs and clear visual hierarchy for status indicators. Modern and minimal, favoring clarity over decoration.
@@ -177,9 +186,10 @@ Subtle, performance-conscious animations that guide attention during state chang
   - Section margins: mb-8 (32px) between major sections
 
 - **Mobile**:
-  - Dashboard: Single column stack on mobile (<768px), 2-column grid on tablet, 3-column on desktop
+  - Dashboard: Single column stack on mobile (<768px); Recent Failures and Quick Actions stack vertically on narrow screens
   - Table: Horizontal scroll with sticky first column on mobile; full table on desktop
   - Detail View: Stacked tabs on mobile, side-by-side panels on desktop (>1024px)
-  - Navigation: Collapsible sidebar on mobile with hamburger menu, persistent on desktop
+  - Navigation: Icon-only buttons on mobile with text labels hidden at small breakpoints
   - Font scaling: Base 14px on desktop, 16px on mobile for better readability
   - Touch targets: Minimum 44px height for all interactive elements on mobile
+  - Run rows: Workflow name bold, run number and branch lighter for visual hierarchy; Explain button remains visible and accessible on all screen sizes

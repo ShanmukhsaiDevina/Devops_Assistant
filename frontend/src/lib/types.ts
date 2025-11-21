@@ -22,6 +22,8 @@ export interface ExplanationResult {
   fixes: string[]
   backend: 'rule-based' | 'ai-stub' | 'ai-powered'
   pattern?: string
+  confidence?: 'low' | 'medium' | 'high'
+  run?: GitHubRun
 }
 
 export interface AppSettings {
@@ -29,7 +31,6 @@ export interface AppSettings {
   repo: string
   githubToken?: string
   useMockData: boolean
-  apiBaseUrl?: string
 }
 
 export type RunStatus = 'failure' | 'success' | 'in_progress' | 'cancelled' | 'skipped'

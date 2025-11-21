@@ -252,3 +252,5 @@ export function RunDetail({ run, onClose }: RunDetailProps) {
     </div>
   )
 }
+
+export default RunDetail

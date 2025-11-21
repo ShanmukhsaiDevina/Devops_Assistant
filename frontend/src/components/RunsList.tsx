@@ -17,14 +17,15 @@ import { applyFilters, getUniqueWorkflows, getUniqueBranches } from '@/lib/filte
 import type { GitHubRun } from '@/lib/types'
 import type { RunFilters } from '@/lib/filters'
 import { toast } from 'sonner'
-import { MagnifyingGlass, ArrowSquareOut, GitDiff } from '@phosphor-icons/react'
+import { MagnifyingGlass, ArrowSquareOut, GitDiff, Lightbulb } from '@phosphor-icons/react'
 
 interface RunsListProps {
   onSelectRun: (run: GitHubRun) => void
   onCompare?: (runA: GitHubRun, runB: GitHubRun) => void
+  onExplain?: (run: GitHubRun) => void
 }
 
-export function RunsList({ onSelectRun, onCompare }: RunsListProps) {
+export function RunsList({ onSelectRun, onCompare, onExplain }: RunsListProps) {
   const [runs, setRuns] = useState<GitHubRun[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedRunIds, setSelectedRunIds] = useState<Set<number>>(new Set())
@@ -228,9 +229,21 @@ export function RunsList({ onSelectRun, onCompare }: RunsListProps) {
           </div>
         ) : filteredRuns.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
-            <p className="text-lg font-medium">No runs found</p>
-            {(filters.searchQuery || filters.workflow !== 'All' || filters.branch !== 'All' || filters.timeRange !== 'All') && (
-              <p className="text-sm mt-2">Try adjusting your filters</p>
+            <p className="text-lg font-medium mb-2">No failed runs found</p>
+            {(filters.searchQuery || filters.workflow !== 'All' || filters.branch !== 'All' || filters.timeRange !== 'All') ? (
+              <p className="text-sm">Try adjusting your filters</p>
+            ) : (
+              <p className="text-sm">
+                No failures in this time range.{' '}
+                <a 
+                  href="https://github.com" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Open GitHub Actions
+                </a>
+              </p>
             )}
           </div>
         ) : (
@@ -243,8 +256,8 @@ export function RunsList({ onSelectRun, onCompare }: RunsListProps) {
                   className={`
                     group p-4 rounded-lg border transition-all cursor-pointer
                     ${isSelected
-                      ? 'border-accent bg-accent/10'
-                      : 'border-border bg-card hover:bg-accent/5 hover:border-accent/50'
+                      ? 'border-accent bg-accent/10 shadow-sm'
+                      : 'border-border bg-card hover:bg-accent/5 hover:border-accent/50 hover:shadow-md'
                     }
                   `}
                   onClick={() => handleRunClick(run)}
@@ -282,17 +295,33 @@ export function RunsList({ onSelectRun, onCompare }: RunsListProps) {
                         </div>
                       </div>
                     </div>
-                    <a
-                      href={run.html_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <Button size="sm" variant="ghost">
-                        <ArrowSquareOut size={16} />
-                      </Button>
-                    </a>
+                    <div className="flex items-center gap-2">
+                      {onExplain && (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onExplain(run)
+                          }}
+                          className="gap-1"
+                        >
+                          <Lightbulb size={16} />
+                          <span>Explain</span>
+                        </Button>
+                      )}
+                      <a
+                        href={run.html_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="opacity-60 group-hover:opacity-100 transition-opacity"
+                      >
+                        <Button size="sm" variant="ghost">
+                          <ArrowSquareOut size={16} />
+                        </Button>
+                      </a>
+                    </div>
                   </div>
                 </div>
               )
@@ -303,3 +332,5 @@ export function RunsList({ onSelectRun, onCompare }: RunsListProps) {
     </Card>
   )
 }
+
+export default RunsList

@@ -130,3 +130,5 @@ export function UploadPanel({ onUpload, isActive, onReset }: UploadPanelProps) {
     </Card>
   )
 }
+
+export default UploadPanel

@@ -2,6 +2,8 @@ import type { GitHubRun, LogData, ExplanationResult, AppSettings } from './types
 import { MOCK_RUNS, MOCK_LOGS } from './mock-data'
 import { explainLog } from './log-analyzer'
 
+export const API_BASE_URL = 'https://chats-bot-api.onrender.com'
+
 function getSettings(): AppSettings {
   const stored = localStorage.getItem('chatops-settings')
   if (stored) {
@@ -24,7 +26,7 @@ function getSettings(): AppSettings {
 
 export function shouldUseMockData(): boolean {
   const settings = getSettings()
-  return settings.useMockData === true || !settings.apiBaseUrl || settings.apiBaseUrl.trim() === ''
+  return settings.useMockData === true
 }
 
 export async function fetchRuns(status: string = 'failure', perPage: number = 10): Promise<GitHubRun[]> {
@@ -33,13 +35,8 @@ export async function fetchRuns(status: string = 'failure', perPage: number = 10
     return MOCK_RUNS.slice(0, perPage)
   }
 
-  const settings = getSettings()
-  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
-    ? settings.apiBaseUrl!.slice(0, -1) 
-    : settings.apiBaseUrl!
-  
   try {
-    const response = await fetch(`${apiUrl}/runs?status=${status}&per_page=${perPage}`, {
+    const response = await fetch(`${API_BASE_URL}/runs?status=${status}&per_page=${perPage}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json'
@@ -68,7 +65,7 @@ export async function fetchRuns(status: string = 'failure', perPage: number = 10
     
     return []
   } catch (error) {
-    console.error('Failed to fetch runs from FastAPI:', error)
+    console.error('Failed to fetch runs from API:', error)
     throw error
   }
 }
@@ -87,13 +84,8 @@ export async function fetchRunLogs(runId: number): Promise<LogData> {
     }
   }
 
-  const settings = getSettings()
-  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
-    ? settings.apiBaseUrl!.slice(0, -1) 
-    : settings.apiBaseUrl!
-  
   try {
-    const response = await fetch(`${apiUrl}/runs/${runId}/logs`, {
+    const response = await fetch(`${API_BASE_URL}/runs/${runId}/logs`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json'
@@ -112,7 +104,7 @@ export async function fetchRunLogs(runId: number): Promise<LogData> {
       runId
     }
   } catch (error) {
-    console.error('Failed to fetch logs from FastAPI:', error)
+    console.error('Failed to fetch logs from API:', error)
     throw error
   }
 }
@@ -123,16 +115,11 @@ export async function explainRunLog(logContent: string, runId?: number): Promise
     return explainLog(logContent)
   }
 
-  const settings = getSettings()
-  const apiUrl = settings.apiBaseUrl!.endsWith('/') 
-    ? settings.apiBaseUrl!.slice(0, -1) 
-    : settings.apiBaseUrl!
-  
   try {
     let rawLog = logContent
 
     if (runId !== undefined) {
-      const logsResponse = await fetch(`${apiUrl}/runs/${runId}/logs`, {
+      const logsResponse = await fetch(`${API_BASE_URL}/runs/${runId}/logs`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json'
@@ -147,7 +134,7 @@ export async function explainRunLog(logContent: string, runId?: number): Promise
       rawLog = logsData.tail || logsData.snippet || logContent
     }
 
-    const response = await fetch(`${apiUrl}/explain`, {
+    const response = await fetch(`${API_BASE_URL}/explain`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -161,11 +148,14 @@ export async function explainRunLog(logContent: string, runId?: number): Promise
 
     const data = await response.json()
     
+    const validBackends = ['rule-based', 'ai-stub', 'ai-powered'] as const
+    const backend = validBackends.includes(data.backend) ? data.backend : 'ai-powered'
+    
     return {
       title: data.title || 'Analysis Result',
       explanation: data.explanation || data.analysis || '',
       fixes: data.fixes || data.suggestions || [],
-      backend: data.backend || 'ai-powered',
+      backend,
       pattern: data.pattern
     }
   } catch (error) {
