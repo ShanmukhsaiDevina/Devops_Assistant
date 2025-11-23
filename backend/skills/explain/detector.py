@@ -1,12 +1,32 @@
-# skills/explain/detector.py
-# Standalone detector used by both the API and the Opsdroid skill.
-# NOTE: no imports from opsdroid here!
+"""Rule-based CI log failure detector.
+
+This module is the SINGLE SOURCE of rule-based detection logic for both:
+    * FastAPI endpoints (loaded via importlib without executing opsdroid code)
+    * Opsdroid ChatOps skills (should import from here instead of redefining rules)
+
+Keep the public surface minimal and stable:
+    - SNIPPET_TAIL_LINES (int): how many trailing lines we consider a short snippet
+    - detect(text) -> (title, advice)
+    - is_generic_title(title) -> bool
+
+Adding new patterns:
+    Append to _RULES in order of specificity. Earlier rules win. Prefer
+    anchored or distinctive substrings to avoid false positives. If advice
+    needs captured text, use a capture group and "{0}" placeholder.
+
+Generic fallback:
+    When no rules match, detect() returns a title containing the phrase
+    "Couldn't auto-detect the exact cause". is_generic_title() relies on these
+    substrings ("auto-detect" + "cause") so keep them intact when editing.
+
+NOTE: Avoid importing opsdroid or other heavy dependencies here.
+"""
 
 import re
 
-SNIPPET_TAIL_LINES = 40
+SNIPPET_TAIL_LINES = 40  # Exported constant used by log endpoints/snippet extraction
 
-_RULES = [
+_RULES = [  # (regex, title, advice)
     (r"Traceback \(most recent call last\)", "Python exception",
      "A Python traceback was detected. Check the last exception line and fix the root cause (missing import/path/None)."),
     (r"ModuleNotFoundError: ([\w\.\-]+)", "Python module not found",
@@ -28,7 +48,11 @@ _RULES = [
 ]
 
 def detect(text: str):
-    """Return (title, advice) for the first matching rule, else a generic suggestion."""
+    """Return (title, advice) for the first matching rule, else a generic suggestion.
+
+    The first matching pattern short-circuits further evaluation. For performance
+    on large logs this is acceptable because we only inspect a limited tail/snippet.
+    """
     for pat, title, advice in _RULES:
         m = re.search(pat, text, flags=re.IGNORECASE | re.MULTILINE)
         if m:
@@ -45,6 +69,11 @@ def detect(text: str):
             "Scan the last lines above for the first clear error. Next: enable the LLM summary for a concise explanation.")
 
 def is_generic_title(title: str) -> bool:
-    """True when detection is generic/uncertain."""
+    """Return True when detection result is generic / uncertain.
+
+    Implementation detail: we look for the substrings "auto-detect" AND "cause".
+    If the fallback title text changes, update this predicate AND downstream
+    AI-triggering code which depends on it.
+    """
     t = (title or "").lower()
     return "auto-detect" in t and "cause" in t

@@ -100,7 +100,7 @@ export async function fetchRunLogs(runId: number): Promise<LogData> {
     
     return {
       tail: data.tail || data.log_content || '',
-      fullSizeBytes: data.full_size_bytes || data.fullSizeBytes || 0,
+      fullSizeBytes: data.size || data.full_size_bytes || data.fullSizeBytes || 0,
       runId
     }
   } catch (error) {
@@ -116,30 +116,46 @@ export async function explainRunLog(logContent: string, runId?: number): Promise
   }
 
   try {
-    let rawLog = logContent
-
+    // Prefer backend analysis when runId is available
     if (runId !== undefined) {
-      const logsResponse = await fetch(`${API_BASE_URL}/runs/${runId}/logs`, {
+      const response = await fetch(`${API_BASE_URL}/runs/${runId}/analysis`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json'
         }
       })
 
-      if (!logsResponse.ok) {
-        throw new Error(`Failed to fetch logs: ${logsResponse.status}`)
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`)
       }
 
-      const logsData = await logsResponse.json()
-      rawLog = logsData.tail || logsData.snippet || logContent
+      const data = await response.json()
+      const rawBackend = (data.backend || '').toString()
+      const backend: ExplanationResult['backend'] =
+        rawBackend === 'rule-based'
+          ? 'rule-based'
+          : (rawBackend === 'ollama' || rawBackend === 'openai' || rawBackend === 'ai')
+            ? 'ai-powered'
+            : (rawBackend === 'ai-powered' || rawBackend === 'ai-stub')
+              ? rawBackend
+              : 'ai-powered'
+
+      return {
+        title: data.title || 'Analysis Result',
+        explanation: data.explanation || data.analysis || '',
+        fixes: data.fixes || data.suggestions || [],
+        backend,
+        pattern: data.pattern
+      }
     }
 
+    // Fallback path (no runId): POST raw logs to /explain
     const response = await fetch(`${API_BASE_URL}/explain`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ rawLog })
+      body: JSON.stringify({ rawLog: logContent })
     })
 
     if (!response.ok) {
@@ -147,9 +163,15 @@ export async function explainRunLog(logContent: string, runId?: number): Promise
     }
 
     const data = await response.json()
-    
-    const validBackends = ['rule-based', 'ai-stub', 'ai-powered'] as const
-    const backend = validBackends.includes(data.backend) ? data.backend : 'ai-powered'
+    const rawBackend = (data.backend || '').toString()
+    const backend: ExplanationResult['backend'] =
+      rawBackend === 'rule-based'
+        ? 'rule-based'
+        : (rawBackend === 'ollama' || rawBackend === 'openai' || rawBackend === 'ai')
+          ? 'ai-powered'
+          : (rawBackend === 'ai-powered' || rawBackend === 'ai-stub')
+            ? rawBackend
+            : 'ai-powered'
     
     return {
       title: data.title || 'Analysis Result',

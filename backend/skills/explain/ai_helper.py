@@ -1,7 +1,26 @@
-# skills/explain/ai_helper.py
-# Phase 2: AI-powered explanations for CI logs
-# Backends: (A) Local - Ollama (free)  (B) Optional - OpenAI (if OPENAI_API_KEY is set)
-# Usage: AIHelper().summarize_logs(log_text)
+"""AIHelper: LLM-backed CI failure summarization.
+
+Used as a fallback when rule-based detection (see `detector.py`) is generic/uncertain.
+
+Integration points:
+    * Opsdroid ChatOps skill (interactive /explain command)
+    * FastAPI endpoints `/explain` and `/runs/{id}/analysis` (only invoked when
+        `is_generic_title(title)` returns True)
+
+Public contract:
+    AIHelper().summarize_logs(full_log_text: str) -> dict with keys:
+        ok (bool)              True when model produced a usable answer
+        backend (str)          "ollama" | "openai" (selected backend)
+        title (str)            One-line root cause summary (may be heuristic)
+        explanation (str)      2–3 sentence elaboration
+        fixes (list[str])      Actionable bullet list (0+ items)
+        raw (str)              Original model output (for debugging)
+        reason (str|None)      Failure reason when ok=False
+
+Non-intrusive improvements: adjust environment variables to tune context
+length, tokens, temperature without modifying code. Keep function signatures
+stable; API depends on them.
+"""
 
 from __future__ import annotations
 import os

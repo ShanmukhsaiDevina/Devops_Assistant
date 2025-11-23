@@ -63,7 +63,7 @@ export const Dashboard = forwardRef<DashboardRef, DashboardProps>(({ initialExpl
     try {
       const run = runs.find(r => r.id === runId)
       const logData = await fetchRunLogs(runId)
-      const explanation = await explainRunLog(logData.tail)
+      const explanation = await explainRunLog(logData.tail, runId)
       setLatestExplanation({
         ...explanation,
         run: run

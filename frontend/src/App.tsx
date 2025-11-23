@@ -59,7 +59,7 @@ function App() {
     setCurrentView('dashboard')
     try {
       const logData = await fetchRunLogs(run.id)
-      const explanation = await explainRunLog(logData.tail)
+      const explanation = await explainRunLog(logData.tail,run.id)
       setLatestExplanation({
         ...explanation,
         run: run
