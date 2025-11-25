@@ -56,14 +56,11 @@ _RULES = [  # (regex, title, advice)
     (r"Permission denied", "Permission denied",
      "A file/command lacked permissions. Use `chmod +x` for scripts or adjust permissions."),
     # Docker build non-zero code (added)
-    (r"returned a non-zero code: (\d+)", "Docker build failed",
+    (r"non-zero code[: ]+(\d+)", "Docker build failed",
      "Docker build exited with code {0}. Inspect the failing RUN step above."),
     # Flake8 style violations (added) - multiline start-of-line pattern
     (r"^[^:\n]+:\d+:\d+:\s+E\d{3}\b.*", "Flake8 style violations",
      "Flake8 reported style errors (E-codes). Fix listed lines or run `flake8 .` locally to see all issues."),
-    # Generic exit code fallback (replaces old exit\s+1 rule)
-    (r"exit code (\d+)", "Process exited with code {0}",
-     "CI step ended with code {0}. Review the preceding error lines for the root cause."),
 ]
 
 def detect(text: str):
@@ -73,16 +70,10 @@ def detect(text: str):
     on large logs this is acceptable because we only inspect a limited tail/snippet.
     """
     for pat, title, advice in _RULES:
-        m = re.search(pat, text, flags=re.IGNORECASE | re.MULTILINE)
+        m = re.search(pat, text, re.MULTILINE)
         if m:
-            captured = ""
-            if m.groups():
-                for g in m.groups():
-                    if g:
-                        captured = str(g).strip(": ").strip()
-                        break
-            if "{0}" in advice and captured:
-                advice = advice.format(captured)
+            title = title.format(*m.groups())
+            advice = advice.format(*m.groups())
             return title, advice
     return ("Couldn't auto-detect the exact cause",
             "Scan the last lines above for the first clear error. Next: enable the LLM summary for a concise explanation.")
