@@ -15,7 +15,9 @@ on:
           - failing_tests
           - lint_error
           - docker_build_error
-          - ai_edge_case        # 👈 NEW — triggers AI-only explanations
+          - ai_edge_case        # 👈 Existing AI-only explanation scenario
+          - ai_edge_case_one    # additional AI-only scenario
+          - ai_edge_case_two    # additional AI-only scenario
 
 jobs:
   demo-failure:
@@ -77,4 +79,26 @@ jobs:
           echo "Simulating non-standard AI-only failure..."
           echo "Error: Unexpected quantum flux interference in module hyperdriver" >&2
           echo "Stacktrace: hyperspace/core.go:128 → cosmos/bridge.rs:55 → ai/entropy.c:999" >&2
+          exit 42
+
+  ai-edge-case-one:
+    runs-on: ubuntu-latest
+    if: github.event.inputs.scenario == 'ai_edge_case_one'
+    steps:
+      - name: AI Edge Case One Failure
+        run: |
+          echo "Quantum flux instability detected in transwarp buffer" >&2
+          echo "Spectral harmonics drift outside nominal envelope" >&2
+          echo "Anomaly chain: core/phase_lock.go:77 → field/modulator.rs:19 → wave/entropy.c:314" >&2
+          exit 42
+
+  ai-edge-case-two:
+    runs-on: ubuntu-latest
+    if: github.event.inputs.scenario == 'ai_edge_case_two'
+    steps:
+      - name: AI Edge Case Two Failure
+        run: |
+          echo "Non-deterministic anomaly in subsystem scheduler" >&2
+          echo "Spectral coherence threshold exceeded near module chrono-core" >&2
+          echo "Trace path: reactor/tick_loop.go:201 → chrono/bridge.rs:88 → spectral/solver.c:451" >&2
           exit 42

@@ -27,24 +27,43 @@ import re
 SNIPPET_TAIL_LINES = 40  # Exported constant used by log endpoints/snippet extraction
 
 _RULES = [  # (regex, title, advice)
+    # High-specificity Python errors
     (r"Traceback \(most recent call last\)", "Python exception",
      "A Python traceback was detected. Check the last exception line and fix the root cause (missing import/path/None)."),
     (r"ModuleNotFoundError: ([\w\.\-]+)", "Python module not found",
      "Install the missing package (e.g., `pip install {0}`) or add it to your requirements."),
+    # Pip distribution errors (added)
+    (r"Could not find a version that satisfies the requirement ([\w\.\-]+)", "Python package not found on index",
+     "Package `{0}` is not published (typo or private). Verify the name or add the correct source index."),
+    (r"No matching distribution found for ([\w\.\-]+)", "No matching distribution",
+     "No build found for `{0}` (platform/version mismatch or typo). Check PyPI name and Python version."),
+    # Test failures
     (r"pytest (?:FAILURES|ERRORS)", "Pytest failures",
      "Unit tests failed. Re-run locally with `pytest -q` and fix the failing tests."),
     (r"AssertionError(:.*)?", "Assertion in tests",
      "An assertion failed. Compare expected vs actual in the lines above."),
+    # npm and command issues
     (r"npm ERR! (?P<err>.*)", "npm error",
      "An npm command failed. Read the first npm ERR! lines; try `npm ci` to reset dependencies."),
     (r"command not found: ([\w\-\_\.]+)", "Command not found",
      "The CI runner couldn’t find this command. Install it or add it to PATH."),
+    # Shell command missing in Docker build (added)
+    (r"/bin/sh: .*: not found", "Shell command not found",
+     "A command in the Docker build isn’t installed. Install the package or correct the command name."),
+    # File/path and permission issues
     (r"No such file or directory: ['\"]?([^'\"]+)['\"]?", "Missing file/path",
      "A required file/path is missing. Verify the path and ensure it is checked out or generated."),
     (r"Permission denied", "Permission denied",
      "A file/command lacked permissions. Use `chmod +x` for scripts or adjust permissions."),
-    (r"exit\s+1\b", "Process exited with code 1",
-     "Generic failure. Look a few lines above for the real error."),
+    # Docker build non-zero code (added)
+    (r"returned a non-zero code: (\d+)", "Docker build failed",
+     "Docker build exited with code {0}. Inspect the failing RUN step above."),
+    # Flake8 style violations (added) - multiline start-of-line pattern
+    (r"^[^:\n]+:\d+:\d+:\s+E\d{3}\b.*", "Flake8 style violations",
+     "Flake8 reported style errors (E-codes). Fix listed lines or run `flake8 .` locally to see all issues."),
+    # Generic exit code fallback (replaces old exit\s+1 rule)
+    (r"exit code (\d+)", "Process exited with code {0}",
+     "CI step ended with code {0}. Review the preceding error lines for the root cause."),
 ]
 
 def detect(text: str):

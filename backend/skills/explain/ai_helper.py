@@ -34,6 +34,7 @@ DEFAULT_BACKEND = os.getenv("LLM_BACKEND", "ollama").strip().lower()  # "ollama"
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 
 # Where to reach Ollama. Works for local or dockerized setups:
 # - host machine: http://127.0.0.1:11434
@@ -174,7 +175,7 @@ class AIHelper:
         if self._deadline_left(overall_deadline) <= 0.05:
             raise requests.Timeout("overall budget exhausted before OpenAI call")
 
-        url = "https://api.openai.com/v1/chat/completions"
+        url = f"{OPENAI_BASE_URL}/chat/completions"
         headers = {
             "Authorization": f"Bearer {OPENAI_API_KEY}",
             "Content-Type": "application/json",
