@@ -160,3 +160,21 @@ def analyze_run(run_id: int):
 def explain_run(run_id: int):
     """Alias endpoint so `/runs/{id}/explain` behaves the same as `/runs/{id}/analysis`."""
     return analyze_run(run_id)
+
+@app.get("/llm-test")
+def llm_test():
+    """Test endpoint to verify AIHelper integration with a hard-coded sample log."""
+    fake_log = """
+Step 3/5 : RUN npm install
+ ---> Running in abc123
+npm ERR! code ENOTFOUND
+npm ERR! errno ENOTFOUND
+npm ERR! network request to https://registry.npmjs.org/fake-package failed
+Error: Process completed with exit code 1.
+"""
+    try:
+        ai = AIHelper()
+        result = ai.summarize_logs(fake_log)
+        return result
+    except Exception as e:
+        raise HTTPException(500, f"AIHelper test failed: {type(e).__name__}: {e}")
