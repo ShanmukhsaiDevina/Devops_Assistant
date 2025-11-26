@@ -115,17 +115,22 @@ def explain(payload: dict = Body(...)):
     title, advice = detect(raw)
     backend = "rule-based"
     fixes = [advice]
-    if is_generic_title(title):
-        ai = AIHelper()
+    
+    # Always attempt AI explanation
+    ai = AIHelper()
+    try:
         ai_out = ai.summarize_logs(raw)
-        if ai_out.get("ok"):
-            backend = ai_out.get("backend", "ai")
-            return {
-                "title": ai_out.get("title", title),
-                "explanation": ai_out.get("explanation", advice),
-                "fixes": ai_out.get("fixes", fixes),
-                "backend": backend,
-            }
+    except Exception:
+        ai_out = {"ok": False}
+    if ai_out.get("ok"):
+        backend = ai_out.get("backend", "ai-powered")
+        return {
+            "title": ai_out.get("title") or title,
+            "explanation": ai_out.get("explanation") or advice,
+            "fixes": ai_out.get("fixes") or fixes,
+            "backend": backend,
+        }
+    
     return {"title": title, "explanation": advice, "fixes": fixes, "backend": backend}
 
 @app.get("/runs/{run_id}/analysis")
@@ -142,17 +147,22 @@ def analyze_run(run_id: int):
     title, advice = detect(raw)
     backend = "rule-based"
     fixes = [advice]
-    if is_generic_title(title):
-        ai = AIHelper()
+    
+    # Always attempt AI explanation with combined logs
+    ai = AIHelper()
+    try:
         ai_out = ai.summarize_logs(logs.get("combined", raw))
-        if ai_out.get("ok"):
-            backend = ai_out.get("backend", "ai")
-            return {
-                "title": ai_out.get("title", title),
-                "explanation": ai_out.get("explanation", advice),
-                "fixes": ai_out.get("fixes", fixes),
-                "backend": backend,
-            }
+    except Exception:
+        ai_out = {"ok": False}
+    if ai_out.get("ok"):
+        backend = ai_out.get("backend", "ai-powered")
+        return {
+            "title": ai_out.get("title") or title,
+            "explanation": ai_out.get("explanation") or advice,
+            "fixes": ai_out.get("fixes") or fixes,
+            "backend": backend,
+        }
+    
     return {"title": title, "explanation": advice, "fixes": fixes, "backend": backend}
 
 
