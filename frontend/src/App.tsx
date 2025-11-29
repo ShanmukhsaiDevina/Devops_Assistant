@@ -83,8 +83,8 @@ function App() {
                 <Terminal size={24} weight="bold" className="text-primary-foreground" />
               </div>
               <div>
-                <h1 className="text-xl font-bold">ChatOps Bot</h1>
-                <p className="text-xs text-muted-foreground">DevOps Assistant</p>
+                <h1 className="text-xl font-bold">DevOps Assistant</h1>
+                
               </div>
             </div>
 
